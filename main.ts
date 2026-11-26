@@ -65,6 +65,20 @@ if (LINE.includes("\n") || LINE.includes("\r")) {
   fail("line contains a line break");
 }
 
+// Gate check 4: no control characters and no NUL — the sealed scorer reads
+// the file as UTF-8 text, and stray control bytes would make the file
+// something other than clean text. The em dash is fine: it is a normal
+// printable Unicode character, counted as one code point above.
+if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(LINE)) {
+  fail("line contains a control character");
+}
+
+// Gate check 5: the line survives a UTF-8 round trip unchanged, so what
+// the scorer decodes is exactly what this program wrote.
+if (Buffer.from(LINE, "utf8").toString("utf8") !== LINE) {
+  fail("line does not survive a UTF-8 round trip");
+}
+
 // Write exactly the line — no trailing newline, no extra bytes — so the
 // file the judge reads is byte-identical to the line above.
 mkdirSync("/output", { recursive: true });
@@ -79,6 +93,12 @@ if (written !== LINE) {
 const writtenCount = [...written].length;
 if (writtenCount < MIN_CHARS || writtenCount > MAX_CHARS || written.trim().length === 0) {
   fail("read-back gate check failed");
+}
+
+// The file's byte length must match the line's UTF-8 byte length: any
+// difference would mean the write added or dropped bytes.
+if (Buffer.byteLength(written, "utf8") !== Buffer.byteLength(LINE, "utf8")) {
+  fail("read-back byte length differs from the entry line");
 }
 
 const sha256 = createHash("sha256").update(written, "utf8").digest("hex");
